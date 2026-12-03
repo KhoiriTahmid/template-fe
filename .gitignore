@@ -1,0 +1,10 @@
+node_modules/
+.react-router/
+.swc/
+build/
+coverage/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
