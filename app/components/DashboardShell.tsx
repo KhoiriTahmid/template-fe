@@ -24,7 +24,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import {
   ROLE_ANY_PERMISSION,
@@ -53,6 +53,35 @@ const MainContent = styled.div`
   max-width: 1200px;
   margin: 0 auto;
   width: 100%;
+`;
+
+const MobileBackdrop = styled.div`
+  position: fixed;
+  inset: 60px 0 0 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 200;
+
+  @media (min-width: 48em) {
+    display: none;
+  }
+`;
+
+const MobileSidebar = styled.aside`
+  position: fixed;
+  top: 60px;
+  left: 0;
+  bottom: 0;
+  width: 260px;
+  max-width: 85vw;
+  background: var(--mantine-color-body);
+  border-right: 1px solid var(--mantine-color-default-border);
+  padding: var(--mantine-spacing-sm);
+  z-index: 201;
+  overflow-y: auto;
+
+  @media (min-width: 48em) {
+    display: none;
+  }
 `;
 
 interface NavItem {
@@ -110,6 +139,31 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
     hasPermission(user, item.permission),
   );
 
+  useEffect(() => {
+    if (!mobileOpened) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') closeMobile();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpened, closeMobile]);
+
+  const navLinks = (
+    <Stack gap={4}>
+      {visibleNavItems.map((item) => (
+        <NavLink
+          key={item.to}
+          component={Link}
+          to={item.to}
+          label={item.label}
+          leftSection={item.icon}
+          active={location.pathname === item.to}
+          onClick={closeMobile}
+        />
+      ))}
+    </Stack>
+  );
+
   async function handleLogout() {
     try {
       await apiClient.get('/auth/logout', {
@@ -134,7 +188,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       navbar={{
         width: 240,
         breakpoint: 'sm',
-        collapsed: { mobile: !mobileOpened },
+        collapsed: { mobile: true },
       }}
       padding="lg"
     >
@@ -193,6 +247,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
                       radius="xl"
                       size="sm"
                       color="teal"
+                      imageProps={{ referrerPolicy: 'no-referrer' }}
                     >
                       {user.name?.slice(0, 2).toUpperCase()}
                     </Avatar>
@@ -224,21 +279,16 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="sm">
-        <Stack gap={4}>
-          {visibleNavItems.map((item) => (
-            <NavLink
-              key={item.to}
-              component={Link}
-              to={item.to}
-              label={item.label}
-              leftSection={item.icon}
-              active={location.pathname === item.to}
-              onClick={closeMobile}
-            />
-          ))}
-        </Stack>
-      </AppShell.Navbar>
+      <AppShell.Navbar p="sm">{navLinks}</AppShell.Navbar>
+
+      {mobileOpened && (
+        <>
+          <MobileBackdrop onClick={closeMobile} aria-hidden="true" />
+          <MobileSidebar aria-label="Mobile navigation">
+            {navLinks}
+          </MobileSidebar>
+        </>
+      )}
 
       <AppShell.Main>
         <MainContent>{children}</MainContent>
