@@ -2,42 +2,33 @@ import {
   ActionIcon,
   Badge,
   Button,
-  Checkbox,
-  Divider,
   Group,
-  Modal,
   Stack,
   Text,
-  Textarea,
-  TextInput,
   Tooltip,
 } from '@mantine/core';
-import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { z } from 'zod';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { DataTable } from '@/components/DataTable';
 import { FormErrorAlert } from '@/components/FormErrorAlert';
 import { PageHeader } from '@/components/PageHeader';
 import { PermissionGate } from '@/components/PermissionGate';
-import { PERMISSION_GROUPS, PERMISSIONS } from '@/const/permissions';
+import { PERMISSIONS } from '@/const/permissions';
+import {
+  RoleFormModal,
+  type RoleFormValues,
+} from '@/features/roles/RoleFormModal';
 import { rolesApi, rolesQueryKeys } from '@/features/roles/roles.api';
-import { zodValidate } from '@/lib/zod-validator';
 import { useCurrentUser } from '@/routes/dashboard/layout';
 import type { ListStatus } from '@/types/api';
-import type { PermissionMap, Role } from '@/types/auth';
+import type { Role } from '@/types/auth';
 import { buildMeta } from '@/utils/meta';
 
 export const meta = () => buildMeta({ title: 'Roles' });
-
-const roleSchema = z.object({
-  name: z.string().trim().min(2, 'Role name is required'),
-  description: z.string().optional(),
-});
 
 export default function RolesPage() {
   const currentUser = useCurrentUser();
@@ -51,7 +42,6 @@ export default function RolesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
   const [deletingRole, setDeletingRole] = useState<Role | null>(null);
-  const [permissions, setPermissions] = useState<PermissionMap>({});
 
   const listParams = useMemo(
     () => ({
@@ -68,39 +58,30 @@ export default function RolesPage() {
     queryFn: () => rolesApi.list(listParams),
   });
 
-  const form = useForm({
-    mode: 'uncontrolled',
-    initialValues: {
-      name: '',
-      description: '',
-    },
-    validate: zodValidate(roleSchema),
-  });
-
   const handleSearchChange = useCallback((val: string) => {
     setSearch(val);
     setPage(1);
   }, []);
 
-  const saveMutation = useMutation({
-    mutationFn: async (values: typeof form.values) => {
-      const cleanedPermissions: PermissionMap = {};
-      for (const [key, enabled] of Object.entries(permissions)) {
-        if (enabled) cleanedPermissions[key] = true;
-      }
+  const closeModal = useCallback(() => {
+    setModalOpen(false);
+    setEditingRole(null);
+  }, []);
 
+  const saveMutation = useMutation({
+    mutationFn: async (values: RoleFormValues) => {
       if (editingRole) {
         return await rolesApi.update(editingRole.roleId, {
           name: values.name,
           description: values.description || undefined,
-          permissions: cleanedPermissions,
+          permissions: values.permissions,
         });
       }
 
       return await rolesApi.create({
         name: values.name,
         description: values.description || undefined,
-        permissions: cleanedPermissions,
+        permissions: values.permissions,
       });
     },
     onSuccess: () => {
@@ -144,35 +125,31 @@ export default function RolesPage() {
     },
   });
 
-  function openCreateModal() {
+  const resetSaveError = saveMutation.reset;
+  const triggerSave = saveMutation.mutate;
+  const triggerRestore = restoreMutation.mutate;
+
+  const openCreateModal = useCallback(() => {
     setEditingRole(null);
-    saveMutation.reset();
-    form.setValues({ name: '', description: '' });
-    form.clearErrors();
-    setPermissions({});
+    resetSaveError();
     setModalOpen(true);
-  }
+  }, [resetSaveError]);
 
-  function openEditModal(role: Role) {
-    setEditingRole(role);
-    saveMutation.reset();
-    form.setValues({
-      name: role.name,
-      description: role.description ?? '',
-    });
-    form.clearErrors();
-    setPermissions({ ...(role.permissions ?? {}) });
-    setModalOpen(true);
-  }
+  const openEditModal = useCallback(
+    (role: Role) => {
+      setEditingRole(role);
+      resetSaveError();
+      setModalOpen(true);
+    },
+    [resetSaveError],
+  );
 
-  function closeModal() {
-    setModalOpen(false);
-    setEditingRole(null);
-  }
-
-  function togglePermission(key: string, checked: boolean) {
-    setPermissions((prev) => ({ ...prev, [key]: checked }));
-  }
+  const handleSave = useCallback(
+    (values: RoleFormValues) => {
+      triggerSave(values);
+    },
+    [triggerSave],
+  );
 
   const columns = useMemo<ColumnDef<Role>[]>(
     () => [
@@ -271,7 +248,7 @@ export default function RolesPage() {
                     <ActionIcon
                       variant="subtle"
                       color="teal"
-                      onClick={() => restoreMutation.mutate(item.roleId)}
+                      onClick={() => triggerRestore(item.roleId)}
                       aria-label="Restore role"
                     >
                       <RotateCcw size={15} />
@@ -302,7 +279,7 @@ export default function RolesPage() {
         },
       },
     ],
-    [currentUser],
+    [currentUser, openEditModal, triggerRestore],
   );
 
   return (
@@ -312,10 +289,7 @@ export default function RolesPage() {
         description="Configure RBAC roles and granular permission maps."
         actions={
           <PermissionGate user={currentUser} require={PERMISSIONS.ROLE.CREATE}>
-            <Button
-              leftSection={<Plus size={16} />}
-              onClick={openCreateModal}
-            >
+            <Button leftSection={<Plus size={16} />} onClick={openCreateModal}>
               Add Role
             </Button>
           </PermissionGate>
@@ -348,70 +322,14 @@ export default function RolesPage() {
         emptyMessage="No roles match the current filter."
       />
 
-      <Modal
+      <RoleFormModal
         opened={modalOpen}
+        editingRole={editingRole}
+        loading={saveMutation.isPending}
+        error={saveMutation.error}
         onClose={closeModal}
-        title={editingRole ? 'Edit Role' : 'Create Role'}
-        size="lg"
-        centered
-      >
-        <form
-          onSubmit={form.onSubmit((values) => saveMutation.mutate(values))}
-        >
-          <Stack gap="sm">
-            <FormErrorAlert error={saveMutation.error} />
-
-            <TextInput
-              label="Role name"
-              placeholder="Manager"
-              withAsterisk
-              key={form.key('name')}
-              {...form.getInputProps('name')}
-            />
-
-            <Textarea
-              label="Description"
-              placeholder="Optional summary of this role"
-              minRows={2}
-              key={form.key('description')}
-              {...form.getInputProps('description')}
-            />
-
-            <Divider label="Permissions" labelPosition="left" my="xs" />
-
-            <Stack gap="md">
-              {PERMISSION_GROUPS.map((section) => (
-                <Stack key={section.group} gap={6}>
-                  <Text size="xs" fw={700} tt="uppercase" c="dimmed">
-                    {section.group}
-                  </Text>
-                  <Group gap="md">
-                    {section.items.map((item) => (
-                      <Checkbox
-                        key={item.key}
-                        label={item.label}
-                        checked={Boolean(permissions[item.key])}
-                        onChange={(e) =>
-                          togglePermission(item.key, e.currentTarget.checked)
-                        }
-                      />
-                    ))}
-                  </Group>
-                </Stack>
-              ))}
-            </Stack>
-
-            <Group justify="flex-end" mt="md">
-              <Button variant="default" onClick={closeModal}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={saveMutation.isPending}>
-                {editingRole ? 'Save changes' : 'Create role'}
-              </Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
+        onSubmit={handleSave}
+      />
 
       <ConfirmModal
         opened={Boolean(deletingRole)}

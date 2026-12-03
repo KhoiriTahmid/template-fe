@@ -3,21 +3,15 @@ import {
   Badge,
   Button,
   Group,
-  Modal,
-  PasswordInput,
-  Select,
   Stack,
   Text,
-  TextInput,
   Tooltip,
 } from '@mantine/core';
-import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { z } from 'zod';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { DataTable } from '@/components/DataTable';
 import { FormErrorAlert } from '@/components/FormErrorAlert';
@@ -25,28 +19,17 @@ import { PageHeader } from '@/components/PageHeader';
 import { PermissionGate } from '@/components/PermissionGate';
 import { PERMISSIONS } from '@/const/permissions';
 import { rolesApi, rolesQueryKeys } from '@/features/roles/roles.api';
+import {
+  UserFormModal,
+  type UserFormValues,
+} from '@/features/users/UserFormModal';
 import { usersApi, usersQueryKeys } from '@/features/users/users.api';
-import { zodValidate } from '@/lib/zod-validator';
 import { useCurrentUser } from '@/routes/dashboard/layout';
 import type { ListStatus } from '@/types/api';
 import type { AuthUser } from '@/types/auth';
 import { buildMeta } from '@/utils/meta';
 
 export const meta = () => buildMeta({ title: 'Users' });
-
-const createUserSchema = z.object({
-  name: z.string().trim().min(2, 'Name is required'),
-  email: z.string().trim().email('Enter a valid email'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  roleId: z.string().optional(),
-});
-
-const editUserSchema = z.object({
-  name: z.string().trim().min(2, 'Name is required'),
-  email: z.string().trim().email('Enter a valid email'),
-  password: z.string().optional(),
-  roleId: z.string().optional(),
-});
 
 export default function UsersPage() {
   const currentUser = useCurrentUser();
@@ -90,25 +73,18 @@ export default function UsersPage() {
     [rolesQuery.data],
   );
 
-  const form = useForm({
-    mode: 'uncontrolled',
-    initialValues: {
-      name: '',
-      email: '',
-      password: '',
-      roleId: '',
-    },
-    validate: (values) =>
-      zodValidate(editingUser ? editUserSchema : createUserSchema)(values),
-  });
-
   const handleSearchChange = useCallback((val: string) => {
     setSearch(val);
     setPage(1);
   }, []);
 
+  const closeModal = useCallback(() => {
+    setModalOpen(false);
+    setEditingUser(null);
+  }, []);
+
   const saveMutation = useMutation({
-    mutationFn: async (values: typeof form.values) => {
+    mutationFn: async (values: UserFormValues) => {
       if (editingUser) {
         return await usersApi.update(editingUser.userId, {
           name: values.name,
@@ -171,31 +147,31 @@ export default function UsersPage() {
     },
   });
 
-  function openCreateModal() {
-    setEditingUser(null);
-    saveMutation.reset();
-    form.setValues({ name: '', email: '', password: '', roleId: '' });
-    form.clearErrors();
-    setModalOpen(true);
-  }
+  const resetSaveError = saveMutation.reset;
+  const triggerSave = saveMutation.mutate;
+  const triggerRestore = restoreMutation.mutate;
 
-  function openEditModal(user: AuthUser) {
-    setEditingUser(user);
-    saveMutation.reset();
-    form.setValues({
-      name: user.name,
-      email: user.email,
-      password: '',
-      roleId: user.roleId ?? '',
-    });
-    form.clearErrors();
-    setModalOpen(true);
-  }
-
-  function closeModal() {
-    setModalOpen(false);
+  const openCreateModal = useCallback(() => {
     setEditingUser(null);
-  }
+    resetSaveError();
+    setModalOpen(true);
+  }, [resetSaveError]);
+
+  const openEditModal = useCallback(
+    (user: AuthUser) => {
+      setEditingUser(user);
+      resetSaveError();
+      setModalOpen(true);
+    },
+    [resetSaveError],
+  );
+
+  const handleSave = useCallback(
+    (values: UserFormValues) => {
+      triggerSave(values);
+    },
+    [triggerSave],
+  );
 
   const columns = useMemo<ColumnDef<AuthUser>[]>(
     () => [
@@ -269,7 +245,7 @@ export default function UsersPage() {
                     <ActionIcon
                       variant="subtle"
                       color="teal"
-                      onClick={() => restoreMutation.mutate(item.userId)}
+                      onClick={() => triggerRestore(item.userId)}
                       aria-label="Restore user"
                     >
                       <RotateCcw size={15} />
@@ -300,7 +276,7 @@ export default function UsersPage() {
         },
       },
     ],
-    [currentUser],
+    [currentUser, openEditModal, triggerRestore],
   );
 
   return (
@@ -310,10 +286,7 @@ export default function UsersPage() {
         description="Manage application accounts, roles, and archive status."
         actions={
           <PermissionGate user={currentUser} require={PERMISSIONS.USER.CREATE}>
-            <Button
-              leftSection={<Plus size={16} />}
-              onClick={openCreateModal}
-            >
+            <Button leftSection={<Plus size={16} />} onClick={openCreateModal}>
               Add User
             </Button>
           </PermissionGate>
@@ -346,64 +319,15 @@ export default function UsersPage() {
         emptyMessage="No users match the current filter."
       />
 
-      <Modal
+      <UserFormModal
         opened={modalOpen}
+        editingUser={editingUser}
+        roleOptions={roleOptions}
+        loading={saveMutation.isPending}
+        error={saveMutation.error}
         onClose={closeModal}
-        title={editingUser ? 'Edit User' : 'Create User'}
-        centered
-      >
-        <form
-          onSubmit={form.onSubmit((values) => saveMutation.mutate(values))}
-        >
-          <Stack gap="sm">
-            <FormErrorAlert error={saveMutation.error} />
-
-            <TextInput
-              label="Full name"
-              placeholder="Jane Doe"
-              withAsterisk
-              key={form.key('name')}
-              {...form.getInputProps('name')}
-            />
-
-            <TextInput
-              label="Email"
-              placeholder="jane@example.com"
-              withAsterisk
-              key={form.key('email')}
-              {...form.getInputProps('email')}
-            />
-
-            {!editingUser && (
-              <PasswordInput
-                label="Password"
-                placeholder="Minimum 8 characters"
-                withAsterisk
-                key={form.key('password')}
-                {...form.getInputProps('password')}
-              />
-            )}
-
-            <Select
-              label="Role"
-              placeholder="Select a role"
-              data={roleOptions}
-              clearable
-              key={form.key('roleId')}
-              {...form.getInputProps('roleId')}
-            />
-
-            <Group justify="flex-end" mt="md">
-              <Button variant="default" onClick={closeModal}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={saveMutation.isPending}>
-                {editingUser ? 'Save changes' : 'Create user'}
-              </Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
+        onSubmit={handleSave}
+      />
 
       <ConfirmModal
         opened={Boolean(deletingUser)}
