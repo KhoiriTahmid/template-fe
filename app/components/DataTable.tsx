@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  CloseButton,
   Group,
   Pagination,
   Paper,
@@ -11,7 +12,7 @@ import {
   TextInput,
   Tooltip,
 } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
+import { useDebouncedCallback } from '@mantine/hooks';
 import {
   flexRender,
   getCoreRowModel,
@@ -20,8 +21,63 @@ import {
 } from '@tanstack/react-table';
 import { styled } from '@yak/react';
 import { RefreshCw, Search } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import type { ListStatus } from '@/types/api';
+
+interface DebouncedSearchInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  delay?: number;
+}
+
+const DebouncedSearchInput = memo(function DebouncedSearchInput({
+  value,
+  onChange,
+  placeholder,
+  delay = 450,
+}: DebouncedSearchInputProps) {
+  const [localValue, setLocalValue] = useState(value);
+
+  useEffect(() => {
+    setLocalValue(value);
+  }, [value]);
+
+  const debouncedOnChange = useDebouncedCallback((next: string) => {
+    onChange(next);
+  }, delay);
+
+  function handleChange(next: string) {
+    setLocalValue(next);
+    debouncedOnChange(next);
+  }
+
+  function handleClear() {
+    setLocalValue('');
+    debouncedOnChange.cancel();
+    onChange('');
+  }
+
+  return (
+    <TextInput
+      value={localValue}
+      onChange={(e) => handleChange(e.currentTarget.value)}
+      placeholder={placeholder}
+      leftSection={<Search size={15} />}
+      rightSection={
+        localValue ? (
+          <CloseButton
+            size="sm"
+            onClick={handleClear}
+            aria-label="Clear search"
+          />
+        ) : null
+      }
+      w={260}
+      size="sm"
+    />
+  );
+});
 
 const TableCard = styled.div`
   background: var(--mantine-color-body);
@@ -87,19 +143,6 @@ export function DataTable<TData>({
   emptyMessage = 'No records found.',
   toolbarExtra,
 }: DataTableProps<TData>) {
-  const [localSearch, setLocalSearch] = useState(search);
-  const [debouncedSearch] = useDebouncedValue(localSearch, 350);
-
-  useEffect(() => {
-    setLocalSearch(search);
-  }, [search]);
-
-  useEffect(() => {
-    if (onSearchChange && debouncedSearch !== search) {
-      onSearchChange(debouncedSearch);
-    }
-  }, [debouncedSearch, onSearchChange, search]);
-
   const table = useReactTable({
     data,
     columns,
@@ -118,13 +161,10 @@ export function DataTable<TData>({
         <Toolbar>
           <Group gap="sm" wrap="wrap">
             {onSearchChange && (
-              <TextInput
-                value={localSearch}
-                onChange={(e) => setLocalSearch(e.currentTarget.value)}
+              <DebouncedSearchInput
+                value={search}
+                onChange={onSearchChange}
                 placeholder={searchPlaceholder}
-                leftSection={<Search size={15} />}
-                w={260}
-                size="sm"
               />
             )}
             {onStatusChange && (

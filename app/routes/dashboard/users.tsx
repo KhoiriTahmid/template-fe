@@ -16,7 +16,7 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { DataTable } from '@/components/DataTable';
@@ -91,6 +91,7 @@ export default function UsersPage() {
   );
 
   const form = useForm({
+    mode: 'uncontrolled',
     initialValues: {
       name: '',
       email: '',
@@ -100,6 +101,11 @@ export default function UsersPage() {
     validate: (values) =>
       zodValidate(editingUser ? editUserSchema : createUserSchema)(values),
   });
+
+  const handleSearchChange = useCallback((val: string) => {
+    setSearch(val);
+    setPage(1);
+  }, []);
 
   const saveMutation = useMutation({
     mutationFn: async (values: typeof form.values) => {
@@ -328,10 +334,7 @@ export default function UsersPage() {
           setPage(1);
         }}
         search={search}
-        onSearchChange={(val) => {
-          setSearch(val);
-          setPage(1);
-        }}
+        onSearchChange={handleSearchChange}
         searchPlaceholder="Search by name or email..."
         status={status}
         onStatusChange={(next) => {
@@ -359,6 +362,7 @@ export default function UsersPage() {
               label="Full name"
               placeholder="Jane Doe"
               withAsterisk
+              key={form.key('name')}
               {...form.getInputProps('name')}
             />
 
@@ -366,6 +370,7 @@ export default function UsersPage() {
               label="Email"
               placeholder="jane@example.com"
               withAsterisk
+              key={form.key('email')}
               {...form.getInputProps('email')}
             />
 
@@ -374,6 +379,7 @@ export default function UsersPage() {
                 label="Password"
                 placeholder="Minimum 8 characters"
                 withAsterisk
+                key={form.key('password')}
                 {...form.getInputProps('password')}
               />
             )}
@@ -383,6 +389,7 @@ export default function UsersPage() {
               placeholder="Select a role"
               data={roleOptions}
               clearable
+              key={form.key('roleId')}
               {...form.getInputProps('roleId')}
             />
 

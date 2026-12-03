@@ -33,6 +33,7 @@ export default function SignupPage() {
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 
   const form = useForm({
+    mode: 'uncontrolled',
     initialValues: {
       name: '',
       email: '',
@@ -112,6 +113,7 @@ export default function SignupPage() {
             label="Full name"
             placeholder="Jane Doe"
             autoComplete="name"
+            key={form.key('name')}
             {...form.getInputProps('name')}
           />
 
@@ -119,6 +121,7 @@ export default function SignupPage() {
             label="Email"
             placeholder="jane@example.com"
             autoComplete="email"
+            key={form.key('email')}
             {...form.getInputProps('email')}
           />
 
@@ -126,6 +129,7 @@ export default function SignupPage() {
             label="Password"
             placeholder="At least 8 characters"
             autoComplete="new-password"
+            key={form.key('password')}
             {...form.getInputProps('password')}
           />
 

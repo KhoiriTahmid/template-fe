@@ -17,7 +17,7 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { DataTable } from '@/components/DataTable';
@@ -69,12 +69,18 @@ export default function RolesPage() {
   });
 
   const form = useForm({
+    mode: 'uncontrolled',
     initialValues: {
       name: '',
       description: '',
     },
     validate: zodValidate(roleSchema),
   });
+
+  const handleSearchChange = useCallback((val: string) => {
+    setSearch(val);
+    setPage(1);
+  }, []);
 
   const saveMutation = useMutation({
     mutationFn: async (values: typeof form.values) => {
@@ -330,10 +336,7 @@ export default function RolesPage() {
           setPage(1);
         }}
         search={search}
-        onSearchChange={(val) => {
-          setSearch(val);
-          setPage(1);
-        }}
+        onSearchChange={handleSearchChange}
         searchPlaceholder="Search roles..."
         status={status}
         onStatusChange={(next) => {
@@ -362,6 +365,7 @@ export default function RolesPage() {
               label="Role name"
               placeholder="Manager"
               withAsterisk
+              key={form.key('name')}
               {...form.getInputProps('name')}
             />
 
@@ -369,6 +373,7 @@ export default function RolesPage() {
               label="Description"
               placeholder="Optional summary of this role"
               minRows={2}
+              key={form.key('description')}
               {...form.getInputProps('description')}
             />
 

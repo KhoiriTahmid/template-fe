@@ -37,6 +37,7 @@ export default function ResetPasswordPage() {
   const token = searchParams.get('token') ?? '';
 
   const form = useForm({
+    mode: 'uncontrolled',
     initialValues: {
       newPassword: '',
       confirmPassword: '',
@@ -96,6 +97,7 @@ export default function ResetPasswordPage() {
             label="New password"
             placeholder="At least 8 characters"
             autoComplete="new-password"
+            key={form.key('newPassword')}
             {...form.getInputProps('newPassword')}
           />
 
@@ -103,6 +105,7 @@ export default function ResetPasswordPage() {
             label="Confirm password"
             placeholder="Repeat your new password"
             autoComplete="new-password"
+            key={form.key('confirmPassword')}
             {...form.getInputProps('confirmPassword')}
           />
 

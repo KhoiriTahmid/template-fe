@@ -26,6 +26,7 @@ const forgotSchema = z.object({
 
 export default function ForgotPasswordPage() {
   const form = useForm({
+    mode: 'uncontrolled',
     initialValues: { email: '' },
     validate: zodValidate(forgotSchema),
   });
@@ -62,6 +63,7 @@ export default function ForgotPasswordPage() {
                 label="Email"
                 placeholder="admin@gmail.com"
                 autoComplete="email"
+                key={form.key('email')}
                 {...form.getInputProps('email')}
               />
               <Button

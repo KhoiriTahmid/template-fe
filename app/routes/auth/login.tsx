@@ -37,6 +37,7 @@ export default function LoginPage() {
       : ROUTES.dashboard.path;
 
   const form = useForm({
+    mode: 'uncontrolled',
     initialValues: {
       email: '',
       password: '',
@@ -75,6 +76,7 @@ export default function LoginPage() {
             label="Email"
             placeholder="admin@gmail.com"
             autoComplete="email"
+            key={form.key('email')}
             {...form.getInputProps('email')}
           />
 
@@ -82,6 +84,7 @@ export default function LoginPage() {
             label="Password"
             placeholder="Your password"
             autoComplete="current-password"
+            key={form.key('password')}
             {...form.getInputProps('password')}
           />
 
